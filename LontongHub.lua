@@ -1,10 +1,10 @@
 -- Lontong Hub | one loader for every supported game
--- loadstring(game:HttpGet("https://raw.githubusercontent.com/bijilontong24-sudo/lontong-hub/refs/heads/main/LontongHub.lua"))()
+-- loadstring(game:HttpGet("https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/LontongHub.lua"))()
 --
 -- It looks at which game you are in and loads the matching script from the scripts folder.
 -- To add a game: upload the script to /scripts, then add one line to GAMES below.
 
-local BASE = "https://raw.githubusercontent.com/bijilontong24-sudo/lontong-hub/refs/heads/main/scripts/"
+local BASE = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/"
 
 -- Key = the game's GameId (the same in every place of that game) or a PlaceId (one place only).
 -- Not sure of the id? Run this loader inside the game: it prints both ids.
