@@ -44,6 +44,10 @@ if not okGet or type(source) ~= "string" or source == "" then
     say("Could not download the script. Check your connection and try again.")
     return
 end
+if source:sub(1, 3) == "404" then
+    say("File not found: " .. BASE .. pick.file .. " (check the file name and folder in the repo)")
+    return
+end
 local run, err = loadstring(source)
 if not run then
     say("The script has an error: " .. tostring(err))
