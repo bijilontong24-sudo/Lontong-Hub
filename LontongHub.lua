@@ -9,9 +9,9 @@ local BASE = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/r
 -- Key = the game's GameId (the same in every place of that game) or a PlaceId (one place only).
 -- Not sure of the id? Run this loader inside the game: it prints both ids.
 -- If the game has a lobby and a match place with different PlaceIds, add a line for each one.
--- This hub is for the GUI scripts. Kaitun scripts (like Ultimate Toilet Defense) are run on their own.
 local GAMES = {
     [10787596341] = { name = "FNTD Legacy", { mode = "Hub", file = "fntd_legacy.lua" } },
+    [7690924667]  = { name = "Ultimate Toilet Defense", { mode = "Hub", file = "utd_hub.lua" } },
 }
 
 -------------------------------------------------- loader
