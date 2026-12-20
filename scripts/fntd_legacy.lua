@@ -6,7 +6,7 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.4",
+    Version     = "1.0.5",
     GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
@@ -42,6 +42,8 @@ local CONFIG = {
     PassMaxLevel = 100,               -- tries levels 1 up to this one, so future seasons with more levels still work
     FPSBoost    = true,
     AntiAFK     = true,
+    MoveAround  = true,               -- walks a few steps and jumps now and then, so the game does not send you to the lobby for being idle
+    MoveEvery   = 60,                 -- seconds between moves
 
     Window      = true,
     Log         = true,
@@ -118,7 +120,7 @@ note("loading game data...")
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
 local SAVED_KEYS = { "AutoVote", "Game", "Night", "Difficulty", "AutoPlay", "MacroName", "PlaybackMode",
-    "AutoSpeed", "Speed", "AutoSell", "SellWaves", "AutoReplay", "AutoExecute", "AutoMinimize", "AutoGifts", "AutoPass", "FPSBoost", "AntiAFK" }
+    "AutoSpeed", "Speed", "AutoSell", "SellWaves", "AutoReplay", "AutoExecute", "AutoMinimize", "AutoGifts", "AutoPass", "FPSBoost", "AntiAFK", "MoveAround", "MoveEvery" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -742,6 +744,10 @@ if CONFIG.Window then
     section(misc, "Anti-AFK")
     c = card(misc)
     configToggle(c, "Anti-AFK", "Applies the next time the hub loads.", "AntiAFK")
+    configToggle(c, "Move Around", "Walks a few steps and jumps so the game's idle check does not send you to the lobby.", "MoveAround")
+    dropdown(c, "Move Every", nil, { { label = "30 seconds", value = 30 }, { label = "1 minute", value = 60 },
+        { label = "2 minutes", value = 120 }, { label = "5 minutes", value = 300 } },
+        function() return CONFIG.MoveEvery end, function(v) CONFIG.MoveEvery = v saveSettings() end)
     local function stats()
         local fc = env.FarmCore
         if not fc then return nil end
@@ -1075,6 +1081,40 @@ if FARM.AntiAFK then
 
     loop("Anti-AFK", 5, function()
         if os.clock() - lastNudge >= FARM.NudgeEvery then nudge("scheduled") end
+    end)
+end
+
+-------------------------------------------------- move around
+-- The game sends idle players back to the lobby, and a mouse nudge is not always enough.
+-- A short walk and a jump counts as real activity. It stays within a few studs of where you stand.
+
+do
+    local lastMove = os.clock()
+
+    local function moveAround()
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not (humanoid and root) or humanoid.Health <= 0 or humanoid.Sit then return false end
+        local home = root.Position
+        local angle = math.random() * math.pi * 2
+        humanoid:MoveTo(home + Vector3.new(math.cos(angle) * 4, 0, math.sin(angle) * 4))
+        humanoid.Jump = true
+        task.wait(1.5)
+        humanoid:MoveTo(home)
+        task.wait(1.5)
+        return true
+    end
+
+    loop("Move around", 5, function()
+        if CONFIG.MoveAround == false then return end
+        if os.clock() - lastMove >= (tonumber(CONFIG.MoveEvery) or 60) then
+            lastMove = os.clock()
+            if moveAround() then
+                nudges = nudges + 1
+                note("Moved around (activity #" .. nudges .. ")")
+            end
+        end
     end)
 end
 
