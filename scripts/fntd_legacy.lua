@@ -6,7 +6,7 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.5",
+    Version     = "1.0.6",
     GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
@@ -42,7 +42,7 @@ local CONFIG = {
     PassMaxLevel = 100,               -- tries levels 1 up to this one, so future seasons with more levels still work
     FPSBoost    = true,
     AntiAFK     = true,
-    MoveAround  = true,               -- walks a few steps and jumps now and then, so the game does not send you to the lobby for being idle
+    MoveAround  = true,               -- sends a key press and a mouse move now and then, so the game's own idle check never sends you to the lobby
     MoveEvery   = 60,                 -- seconds between moves
 
     Window      = true,
@@ -744,8 +744,8 @@ if CONFIG.Window then
     section(misc, "Anti-AFK")
     c = card(misc)
     configToggle(c, "Anti-AFK", "Applies the next time the hub loads.", "AntiAFK")
-    configToggle(c, "Move Around", "Walks a few steps and jumps so the game's idle check does not send you to the lobby.", "MoveAround")
-    dropdown(c, "Move Every", nil, { { label = "30 seconds", value = 30 }, { label = "1 minute", value = 60 },
+    configToggle(c, "Anti-Idle Input", "Sends a key press and mouse move so the game's own idle check never sends you to the lobby.", "MoveAround")
+    dropdown(c, "Send Input Every", nil, { { label = "30 seconds", value = 30 }, { label = "1 minute", value = 60 },
         { label = "2 minutes", value = 120 }, { label = "5 minutes", value = 300 } },
         function() return CONFIG.MoveEvery end, function(v) CONFIG.MoveEvery = v saveSettings() end)
     local function stats()
@@ -1084,35 +1084,45 @@ if FARM.AntiAFK then
     end)
 end
 
--------------------------------------------------- move around
--- The game sends idle players back to the lobby, and a mouse nudge is not always enough.
--- A short walk and a jump counts as real activity. It stays within a few studs of where you stand.
+-------------------------------------------------- anti-idle input
+-- FNTD has its own idle check (AutoRejoinClient). It only resets on real input: a key press,
+-- a click or a mouse move. Walking the character does not count, and neither does the
+-- VirtualUser nudge above (that one only resets Roblox's 20 minute warning). The game rejoins
+-- you after 18 minutes without input, so a small key press and mouse move go out every minute.
 
 do
-    local lastMove = os.clock()
+    local UserInputService = game:GetService("UserInputService")
+    local VIM
+    pcall(function() VIM = game:GetService("VirtualInputManager") end)
+    local lastInput = os.clock()
 
-    local function moveAround()
-        local character = player.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not (humanoid and root) or humanoid.Health <= 0 or humanoid.Sit then return false end
-        local home = root.Position
-        local angle = math.random() * math.pi * 2
-        humanoid:MoveTo(home + Vector3.new(math.cos(angle) * 4, 0, math.sin(angle) * 4))
-        humanoid.Jump = true
-        task.wait(1.5)
-        humanoid:MoveTo(home)
-        task.wait(1.5)
-        return true
+    local function sendInput()
+        local sent = false
+        if VIM then
+            sent = pcall(function()
+                local pos = UserInputService:GetMouseLocation()
+                VIM:SendMouseMoveEvent(pos.X + 2, pos.Y, game)
+                VIM:SendMouseMoveEvent(pos.X, pos.Y, game)
+                VIM:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+                task.wait(0.1)
+                VIM:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+            end)
+        end
+        if not sent and type(mousemoverel) == "function" then
+            sent = pcall(function() mousemoverel(3, 0) mousemoverel(-3, 0) end)
+        end
+        return sent
     end
 
-    loop("Move around", 5, function()
+    loop("Anti-idle input", 5, function()
         if CONFIG.MoveAround == false then return end
-        if os.clock() - lastMove >= (tonumber(CONFIG.MoveEvery) or 60) then
-            lastMove = os.clock()
-            if moveAround() then
+        if os.clock() - lastInput >= (tonumber(CONFIG.MoveEvery) or 60) then
+            lastInput = os.clock()
+            if sendInput() then
                 nudges = nudges + 1
-                note("Moved around (activity #" .. nudges .. ")")
+                note("Anti-idle input sent (#" .. nudges .. ")")
+            else
+                note("Anti-idle input: this executor cannot send input")
             end
         end
     end)
