@@ -6,7 +6,8 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.3",
+    Version     = "1.0.4",
+    GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/fntd_legacy.lua",
@@ -48,6 +49,12 @@ local CONFIG = {
 
 
 if not game:IsLoaded() then game.Loaded:Wait() end
+
+-- Only run in the right game
+if CONFIG.GameId and game.GameId ~= CONFIG.GameId then
+    if type(clear_teleport_queue) == "function" then pcall(clear_teleport_queue) end
+    return
+end
 
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
@@ -1303,7 +1310,7 @@ task.spawn(function()
 local function queueRestart()
     if type(queue_on_teleport) ~= "function" then return end
     if not CONFIG.AutoExecute then return end
-    local check = 'local ok, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("'
+    local check = 'if game.GameId ~= ' .. CONFIG.GameId .. ' then return end local ok, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("'
         .. CONFIG.Folder .. '/settings.json")) end) if ok and type(d) == "table" and d.AutoExecute == false then return end '
     if CONFIG.LoaderURL ~= "" then
         pcall(queue_on_teleport, check .. 'getgenv().FNTD_REJOINED = true loadstring(game:HttpGet("' .. CONFIG.LoaderURL .. '"))()')
