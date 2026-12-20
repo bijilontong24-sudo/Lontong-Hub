@@ -6,11 +6,12 @@
 
 local BASE = "https://raw.githubusercontent.com/bijilontong24-sudo/lontong-hub/refs/heads/main/scripts/"
 
--- Key = the game's GameId (the same in every place of that game).
--- Not sure of the id? Run this loader inside the game: it prints the GameId and copies it for you.
+-- Key = the game's GameId (the same in every place of that game) or a PlaceId (one place only).
+-- Not sure of the id? Run this loader inside the game: it prints both ids.
+-- If the game has a lobby and a match place with different PlaceIds, add a line for each one.
 -- This hub is for the GUI scripts. Kaitun scripts (like Ultimate Toilet Defense) are run on their own.
 local GAMES = {
-    -- [1234567890] = { name = "FNTD Legacy", { mode = "Hub", file = "fntd_legacy.lua" } },
+    [10787596341] = { name = "FNTD Legacy", { mode = "Hub", file = "fntd_legacy.lua" } },
 }
 
 -------------------------------------------------- loader
@@ -22,10 +23,10 @@ local function say(text)
     end)
 end
 
-local entry = GAMES[game.GameId]
+local entry = GAMES[game.GameId] or GAMES[game.PlaceId]
 if not entry then
     say("This game is not supported yet. GameId " .. game.GameId .. ", PlaceId " .. game.PlaceId)
-    if type(setclipboard) == "function" then pcall(setclipboard, tostring(game.GameId)) end
+    if type(setclipboard) == "function" then pcall(setclipboard, game.GameId .. " " .. game.PlaceId) end
     return
 end
 
