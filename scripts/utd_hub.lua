@@ -7,11 +7,12 @@
 
 local CONFIG = {
     GameName     = "Ultimate Toilet Defense",
-    Version      = "1.0.0",
+    Version      = "1.0.1",
     Folder       = "LontongHub_UTD",
+    GameId       = 7690924667,    -- only runs in this game (an Auto Execute can follow you into another game)
 
     -- the two things the window controls (saved per device)
-    Preset       = "BossRush2",   -- which macro to play (see PRESETS)
+    Preset       = "BossRush",    -- which macro to play (see PRESETS). The map vote follows it.
     MacroEnabled = true,          -- true = place and upgrade towers by the macro
 
     -- always on
@@ -25,7 +26,7 @@ local CONFIG = {
 }
 
 -------------------------------------------------- MACROS
--- Every macro is one entry: its map to vote for, the game speed, where each tower goes (SPOTS)
+-- One macro per map. Every macro is one entry: its map to vote for (the map vote follows the selected macro), the game speed, where each tower goes (SPOTS)
 -- and the order to build them (BUILD).
 --   { spot = N, upgrades = X }  places spot N and upgrades it X times (99 = until maxed)
 --   { sell = N }                sells the tower at spot N once everything before it is done
@@ -34,44 +35,27 @@ local CONFIG = {
 
 local PRESETS = {
     {
-        id = "BossRush2", label = "Boss Rush 2", map = "BossRush", speed = "2",
+        id = "BossRush", label = "Boss Rush", map = "BossRush", speed = "2",
         spots = {
-            { name = "Sinister Large Tv man",       pos = Vector3.new(62.6579704, -38.3383789, 117.411728) },  -- 1
-            { name = "Sinister Large Tv man",       pos = Vector3.new(56.5452309, -38.3383751, 119.284119) },  -- 2
-            { name = "Regenerative Speaker Ship",   pos = Vector3.new(31.0668755, -38.5500946, 107.087097) },  -- 3
-            { name = "DJ Alliance",                 pos = Vector3.new(28.2623444, -39.7595978, 91.6237488) },  -- 4
-            { name = "DJ Alliance",                 pos = Vector3.new(34.2975998, -39.7595978, 91.2416229) },  -- 5
-            { name = "DJ Alliance",                 pos = Vector3.new(40.439476,  -39.7595978, 90.8348236) },  -- 6
-            { name = "Evil Agent",                  pos = Vector3.new(20.8806267, -40.0679817, 86.6471176) },  -- 7
-            { name = "Titan Clock man",             pos = Vector3.new(19.5292473, -35.5677299, 94.248291) },   -- 8
-            { name = "Upgrade Watch Man Of Doom",   pos = Vector3.new(16.7693787, -35.5675621, 83.7407761) },  -- 9
+            { name = "Sinister Large Tv man",       pos = Vector3.new(57.9149284, -38.3383789, 115.930733) },  -- 1
+            { name = "Sinister Large Tv man",       pos = Vector3.new(53.0576477, -38.3383751, 117.543571) },  -- 2
+            { name = "Regenerative Speaker Ship",   pos = Vector3.new(31.2832756, -38.5500984, 105.389053) },  -- 3
+            { name = "DJ Alliance",                 pos = Vector3.new(27.8742599, -39.7595978, 89.8031387) },  -- 4
+            { name = "DJ Alliance",                 pos = Vector3.new(33.2488098, -39.7595978, 88.6202545) },  -- 5
+            { name = "DJ Alliance",                 pos = Vector3.new(39.0950966, -39.7595978, 88.3525925) },  -- 6
+            { name = "Evil Agent",                  pos = Vector3.new(20.7318268, -40.0679817, 87.2775269) },  -- 7
+            { name = "Titan Clock man",             pos = Vector3.new(17.9534874, -35.5677376, 84.8413391) },  -- 8
+            { name = "Upgrade Watch Man Of Doom",   pos = Vector3.new(18.5213852, -35.5675583, 94.915802) },   -- 9
         },
         build = {
-            { spot = 1, upgrades = 1 }, { spot = 2, upgrades = 3 }, { spot = 3, upgrades = 2 },
-            { spot = 4, upgrades = 0 }, { spot = 5, upgrades = 0 }, { spot = 6, upgrades = 0 },
+            { spot = 1, upgrades = 5 }, { spot = 2, upgrades = 2 }, { spot = 3, upgrades = 2 },
             { spot = 4, upgrades = 2 }, { spot = 5, upgrades = 2 }, { spot = 6, upgrades = 2 },
             { spot = 7, upgrades = 2 }, { spot = 8, upgrades = 3 }, { spot = 9, upgrades = 2 },
         },
     },
     {
-        id = "BossRush1", label = "Boss Rush 1", map = "BossRush", speed = "2",
-        spots = {
-            { name = "Sinister Large Tv man",     pos = Vector3.new(53.1598129, -38.3383751, 118.899544) },
-            { name = "Sinister Large Tv man",     pos = Vector3.new(49.4117088, -38.3383789, 122.341888) },
-            { name = "DJ Alliance",               pos = Vector3.new(18.830513,  -39.7595978, 79.8828125) },
-            { name = "DJ Alliance",               pos = Vector3.new(10.7700195, -39.7595978, 79.8386993) },
-            { name = "DJ Alliance",               pos = Vector3.new(2.98324871, -39.7595978, 81.1624908) },
-            { name = "Evil Agent",                pos = Vector3.new(13.8318214, -40.0679741, 46.0461731) },
-            { name = "Chief Clockman",            pos = Vector3.new(37.7611427, -40.0679817, 102.43615) },
-            { name = "Regenerative Speaker Ship", pos = Vector3.new(36.1467018, -38.5500984, 89.875351) },
-        },
-        build = {
-            { spot = 1, upgrades = 2 }, { spot = 2, upgrades = 2 }, { spot = 3, upgrades = 2 }, { spot = 4, upgrades = 2 },
-            { spot = 5, upgrades = 2 }, { spot = 6, upgrades = 2 }, { spot = 7, upgrades = 2 }, { spot = 8, upgrades = 2 },
-        },
-    },
-    {
-        id = "Endless2", label = "Endless 2", map = "Endless", speed = "2",
+        -- placeholder: the layout from your latest Endless log, until the new Endless macro is added
+        id = "Endless", label = "Endless", map = "Endless", speed = "2",
         spots = {
             { name = "Sinister Large Tv man",       pos = Vector3.new(-26.439846, -38.1947937, -28.7868824) },
             { name = "Sinister Large Tv man",       pos = Vector3.new(-22.8599205, -38.1947937, -28.2827625) },
@@ -91,25 +75,6 @@ local PRESETS = {
             { spot = 7, upgrades = 2 }, { spot = 8, upgrades = 2 }, { spot = 9, upgrades = 3 }, { spot = 10, upgrades = 2 },
         },
     },
-    {
-        id = "Endless1", label = "Endless 1", map = "Endless", speed = "2",
-        spots = {
-            { name = "Sinister Large Tv man",       pos = Vector3.new(-16.0730324, -38.1947975, 13.2650213) },
-            { name = "Sinister Large Tv man",       pos = Vector3.new(-21.0401764, -38.1947937, 14.0803013) },
-            { name = "Regenerative Speaker Ship",   pos = Vector3.new(7.49778557, -38.4065132, -9.34349251) },
-            { name = "Evil Agent",                  pos = Vector3.new(6.21281815, -39.9244041, -31.7971897) },
-            { name = "Titan Clock man",             pos = Vector3.new(6.77803993, -35.4241447, -26.5599899) },
-            { name = "Upgrade Watch Man Of Doom",   pos = Vector3.new(-1.90610504, -35.4239731, -27.8059387) },
-            { name = "Sinister Large Tv man",       pos = Vector3.new(-13.7070503, -38.1947937, 12.9705296) },
-            { name = "Sinister Large Tv man",       pos = Vector3.new(-22.3052139, -38.1947937, 12.4909801) },
-        },
-        build = {
-            { spot = 1, upgrades = 3 }, { spot = 2, upgrades = 3 }, { spot = 3, upgrades = 3 }, { spot = 4, upgrades = 2 },
-            { spot = 5, upgrades = 3 }, { spot = 6, upgrades = 2 },
-            { sell = 1 }, { sell = 2 },
-            { spot = 7, upgrades = 2 }, { spot = 8, upgrades = 2 },
-        },
-    },
 }
 
 local function presetById(id)
@@ -122,6 +87,12 @@ end
 -------------------------------------------------- START UP
 
 if not game:IsLoaded() then game.Loaded:Wait() end
+
+-- Only run in the right game
+if game.GameId ~= CONFIG.GameId then
+    if type(clear_teleport_queue) == "function" then pcall(clear_teleport_queue) end
+    return
+end
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -482,7 +453,7 @@ do
     local c = card()
     local options = {}
     for _, p in ipairs(PRESETS) do table.insert(options, { label = p.label, value = p.id }) end
-    dropdown(c, "Macro", "Boss Rush, Endless or another saved macro.", options,
+    dropdown(c, "Macro", "Boss Rush or Endless. The map vote follows this.", options,
         function() return CONFIG.Preset end,
         function(v) CONFIG.Preset = v saveSettings() end)
     toggle(c, "Play Macro", "Places and upgrades towers by the macro.",
@@ -501,10 +472,10 @@ do
         local p = presetById(CONFIG.Preset)
         local steps = 0
         for _ in ipairs(p.build) do steps = steps + 1 end
-        return p.label .. ": map " .. p.map .. ", speed " .. p.speed .. "x"
+        return "Map vote: " .. p.map .. " (follows the macro)"
     end, function()
         local p = presetById(CONFIG.Preset)
-        return #p.spots .. " towers, " .. #p.build .. " steps. Vote, replay, speed and skip run on their own."
+        return p.label .. ": " .. #p.spots .. " towers, speed " .. p.speed .. "x. Vote, replay and skip run on their own."
     end)
 end
 
@@ -531,6 +502,7 @@ do
 
         -- auto execute: start this script again after a teleport / rejoin
         -- the Auto Execute button on the stats box switches it on or off and remembers the choice on this device
+        GameId       = CONFIG.GameId,          -- when set, the restarted script only runs in this game
         AutoExecute  = true,
         ReloadFiles  = {},         -- files in your executor's workspace folder to start again
         LoaderURL    = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/utd_hub.lua",   -- restarted from this link after a teleport
@@ -649,7 +621,8 @@ do
             table.insert(lines, 'loadstring(game:HttpGet("' .. FARM.LoaderURL .. '"))()')
         end
         if #lines == 0 then return end
-        local check = 'local ok, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("'
+        local gameCheck = (FARM.GameId and FARM.GameId ~= 0) and ('if game.GameId ~= ' .. FARM.GameId .. ' then return end ') or ''
+        local check = gameCheck .. 'local ok, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("'
             .. SETTINGS_FILE .. '")) end) if ok and type(d) == "table" and d.AutoExecute == false then return end '
         -- clear first so the same code is not queued twice
         if type(clear_teleport_queue) == "function" then pcall(clear_teleport_queue) end
@@ -1388,54 +1361,6 @@ local function perform(action)
     end
     if ok and result then done[action.index] = (done[action.index] or 0) + 1 end
     return ok and result
-end
-
--------------------------------------------------- macro playback
-
-local appliedPreset
-local function syncPreset()
-    local p = presetById(CONFIG.Preset)
-    if appliedPreset ~= p.id then
-        appliedPreset = p.id
-        SPOTS, BUILD = p.spots, p.build
-        done, retired = {}, {}
-        note("Macro: " .. p.label)
-    end
-    return p
-end
-
-if SpawnTower and UpgradeTower and SellTower then
-    loop("Macro Playback", 0.5, function()
-        local p = syncPreset()
-        if ui.restart then
-            ui.restart = false
-            done, retired = {}, {}
-        end
-        if not CONFIG.MacroEnabled then
-            ui.status, ui.detail = "Macro is off", "Switch Play Macro on to build."
-            return
-        end
-
-        local up = 0
-        for index, spot in ipairs(SPOTS) do
-            if not retired[index] and findTower(spot) then up = up + 1 end
-        end
-        local action = nextAction()
-        if not action then
-            ui.status, ui.detail = p.label .. ": all done", "Everything placed and maxed."
-            note("Everything placed and maxed")
-        elseif not canAfford(action.price) then
-            ui.status = p.label .. ": waiting for gold"
-            ui.detail = SPOTS[action.index].name .. " costs " .. tostring(action.price) .. ". " .. up .. "/" .. #SPOTS .. " towers up."
-            note("Waiting for gold: " .. tostring(action.price) .. " (" .. SPOTS[action.index].name .. ")")
-        else
-            local ok = perform(action)
-            ui.status = p.label .. ": " .. action.kind .. " " .. SPOTS[action.index].name
-            ui.detail = up .. "/" .. #SPOTS .. " towers up."
-            note((ok and "Did " or "Failed ") .. action.kind .. " " .. SPOTS[action.index].name)
-            if not ok then task.wait(2) end
-        end
-    end)
 end
 
 -------------------------------------------------- match flow
