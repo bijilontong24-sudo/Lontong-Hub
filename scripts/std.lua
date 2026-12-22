@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.5",
+    Version     = "1.1.6",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -1507,13 +1507,31 @@ local function endMatch()
     note("match over")
 end
 
+-- The screens can flicker for a moment (boss intros, cutscenes). A match only counts as over when the
+-- game over screen is really up for a moment, or the gameplay screen has been gone for a long time.
+local overSince, goneSince
 loop("match", 0.5, function()
     local over = gameOverUp()
-    local active = gameplayUp() and not over
+    local play = gameplayUp()
+    local active = play and not over
     if active then hookFresh() end
-    if active and not matchActive then newMatch()
-    elseif not active and matchActive then endMatch() end
+    if active then
+        overSince, goneSince = nil, nil
+        if not matchActive then newMatch() end
+        return
+    end
+    if not matchActive then return end
+    local now = os.clock()
+    if over then
+        overSince = overSince or now
+        if now - overSince >= 1.5 then note("game over screen is up") endMatch() overSince, goneSince = nil, nil end
+    else
+        overSince = nil
+        goneSince = goneSince or now
+        if now - goneSince >= 20 then note("gameplay screen gone for 20s (gameplay " .. tostring(play) .. ")") endMatch() overSince, goneSince = nil, nil end
+    end
 end)
+
 
 -------------------------------------------------- match buttons: replay, speed, auto skip
 -- These press the game's own buttons, the same way a click does.
