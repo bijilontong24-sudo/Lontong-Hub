@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.3",
+    Version     = "1.1.5",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -1240,9 +1240,10 @@ local function onCall(name, args, results)
     local h = type(uid) == "number" and handleOf[uid]
     if not h then note(name .. " on a unit that was not placed in this recording, ignored") return end
     if name == "UpgradeUnit" then
-        if first then addAction({ k = "Upgrade", h = h }) end
+        if first ~= false then addAction({ k = "Upgrade", h = h }) end
     elseif name == "UseAbility" then
-        if first then
+        -- the game may return nothing on success, so only an explicit false counts as refused
+        if first ~= false then
             local a = { k = "Ability", h = h, i = args[2] }
             if args[3] ~= nil then a.x = ser(args[3]) end
             addAction(a)
@@ -1365,7 +1366,7 @@ local function perform(a)
         local before = unitSet()
         local mark = os.clock()
         local res = invoke("PlaceUnit", a.id, { Position = Vector3.new(a.pos[1], a.pos[2], a.pos[3]), Rotation = a.rot or 0 }, a.slot)
-        if not res then
+        if res == false then
             if why == "" then why = "PlaceUnit refused for " .. a.id .. " (money " .. money() .. ")" end
             return false
         end
@@ -1381,7 +1382,7 @@ local function perform(a)
                 task.wait(0.2)
             end
         end
-        if not uid then why = "PlaceUnit said yes but no new unit appeared" return false end
+        if not uid then why = "PlaceUnit refused for " .. a.id .. " (no new unit appeared, money " .. money() .. ")" return false end
         uidOf[a.h] = uid
         handleOf[uid] = a.h
         return true
@@ -1391,13 +1392,15 @@ local function perform(a)
     if not uid then why = "unit #" .. tostring(a.h) .. " is not placed yet" return false end
     if a.k == "Upgrade" then
         local res = invoke("UpgradeUnit", uid)
-        if not res then why = "upgrade refused (money " .. money() .. ")" end
-        return res and true or false
+        -- the game may return nothing on success, so only an explicit false counts as refused
+        -- (retrying a success would upgrade the unit again and waste money)
+        if res == false then why = "upgrade refused (money " .. money() .. ")" end
+        return res ~= false
     elseif a.k == "Ability" then
         local res
         if a.x ~= nil then res = invoke("UseAbility", uid, a.i, deser(a.x)) else res = invoke("UseAbility", uid, a.i) end
-        if not res then why = "ability " .. tostring(a.i) .. " not ready" end
-        return res and true or false
+        if res == false then why = "ability " .. tostring(a.i) .. " not ready" end
+        return res ~= false
     elseif a.k == "Sell" then
         local res = invoke("DeleteUnit", uid)
         local gone = false
@@ -1415,7 +1418,7 @@ local function perform(a)
         local rest = {}
         for i, v in ipairs(a.x or {}) do rest[i] = deser(v) end
         local res = invoke("ChangeTargetMode", uid, table.unpack(rest))
-        return res and true or false
+        return res ~= false
     elseif a.k == "Auto" then
         autoSet[uid] = a.on and true or nil
         return true
