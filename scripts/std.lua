@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.6",
+    Version     = "1.1.7",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -1206,6 +1206,31 @@ local function addAction(a)
     return a
 end
 
+-- A sell only counts when you really pressed the Sell button on screen: a click on something named "Sell"
+-- in the last few seconds. This keeps stray DeleteUnit calls out of the macro.
+local lastSellClick = -1000
+pcall(function()
+    local conn
+    conn = UIS.InputBegan:Connect(function(input, processed)
+        if not alive() then conn:Disconnect() return end
+        local kind = input.UserInputType
+        if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+        local pg = player:FindFirstChild("PlayerGui")
+        if not pg then return end
+        local ok, list = pcall(function()
+            return pg:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+        end)
+        if not ok or type(list) ~= "table" then return end
+        for _, obj in ipairs(list) do
+            local node = obj
+            while node and node ~= pg do
+                if node.Name == "Sell" then lastSellClick = os.clock() return end
+                node = node.Parent
+            end
+        end
+    end)
+end)
+
 local function onCall(name, args, results)
     if not recording then return end
     local first = results[1]
@@ -1259,7 +1284,9 @@ local function onCall(name, args, results)
             if not unitSet()[uid] then gone = true break end
             task.wait(0.1)
         end
-        if first == true or (first ~= false and gone) or gone then
+        if os.clock() - lastSellClick > 4 then
+            note("DeleteUnit on unit #" .. h .. " without a click on the Sell button, ignored (not recorded)")
+        elseif first == true or (first ~= false and gone) or gone then
             addAction({ k = "Sell", h = h })
             handleOf[uid] = nil
             note("recorded sell of unit #" .. h)
@@ -1676,6 +1703,7 @@ end)
 
 B.isRecording = function() return recording end
 B.steps = function() return #macro.actions end
+B.markSellClick = function() lastSellClick = os.clock() end
 B.savedSteps = function() local m = loadMacro() return m and #m or 0 end
 B.toggleRecord = function()
     if recording then stopRecording() else startRecording() end
