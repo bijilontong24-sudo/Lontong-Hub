@@ -11,6 +11,7 @@ local BASE = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/r
 -- If the game has a lobby and a match place with different PlaceIds, add a line for each one.
 local GAMES = {
     [10787596341] = { name = "FNTD Legacy", { mode = "Hub", file = "fntd_legacy.lua" } },
+    [5329077236] = { name = "STD", { mode = "Hub", file = "std.lua" } },
 }
 
 -------------------------------------------------- loader
