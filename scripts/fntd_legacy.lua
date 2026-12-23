@@ -6,7 +6,7 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.7",
+    Version     = "1.0.8",
     GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
@@ -1363,22 +1363,24 @@ end)
 local hatchRemote = Remotes:FindFirstChild("Summons") and Remotes.Summons:FindFirstChild("Hatch")
 if not hatchRemote then note("summon: the Hatch remote was not found") end
 local summonNext, summonCount = 0, 0
+-- fast animation skip: presses the Click area several times, many times a second
+loop("summon skip", 0.05, function()
+    if not CONFIG.AutoSummon then return end
+    local pg = playerGui()
+    local gui = pg and pg:FindFirstChild("Summon")
+    local anim = gui and gui:FindFirstChild("AnimationFrame")
+    if not (anim and anim.Visible) then return end
+    local click = anim:FindFirstChild("Click")
+    if not click then return end
+    for _ = 1, 4 do pressButton(click) end
+end)
 loop("summon", 1, function()
     if not CONFIG.AutoSummon or not hatchRemote then return end
     local pg = playerGui()
     local gui = pg and pg:FindFirstChild("Summon")
     local anim = gui and gui:FindFirstChild("AnimationFrame")
-    -- while the animation is on screen, press Click to skip it (the game needs several presses)
-    if anim and anim.Visible then
-        local click = anim:FindFirstChild("Click")
-        if click then
-            for _ = 1, 5 do
-                pressButton(click)
-                task.wait(0.15)
-            end
-        end
-        return
-    end
+    -- while the animation is on screen the fast loop above skips it
+    if anim and anim.Visible then return end
     if os.clock() < summonNext then return end
     local amount = tonumber(CONFIG.SummonAmount) == 1 and 1 or 10
     local ok, res = pcall(function() return hatchRemote:InvokeServer(amount) end)
