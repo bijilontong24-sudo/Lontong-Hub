@@ -6,7 +6,7 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.6",
+    Version     = "1.0.7",
     GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
@@ -38,6 +38,8 @@ local CONFIG = {
     AutoExecute = true,
     AutoMinimize = true,              -- start minimized after a rejoin / teleport
     AutoGifts   = false,              -- claim playtime gifts when they are ready
+    AutoSummon  = false,              -- open summons in the lobby
+    SummonAmount = 10,                -- how many units per summon (1 or 10)
     AutoPass    = false,              -- claim battlepass rewards (free track)
     PassMaxLevel = 100,               -- tries levels 1 up to this one, so future seasons with more levels still work
     FPSBoost    = true,
@@ -120,7 +122,7 @@ note("loading game data...")
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
 local SAVED_KEYS = { "AutoVote", "Game", "Night", "Difficulty", "AutoPlay", "MacroName", "PlaybackMode",
-    "AutoSpeed", "Speed", "AutoSell", "SellWaves", "AutoReplay", "AutoExecute", "AutoMinimize", "AutoGifts", "AutoPass", "FPSBoost", "AntiAFK", "MoveAround", "MoveEvery" }
+    "AutoSpeed", "Speed", "AutoSell", "SellWaves", "AutoReplay", "AutoExecute", "AutoMinimize", "AutoGifts", "AutoPass", "AutoSummon", "SummonAmount", "FPSBoost", "AntiAFK", "MoveAround", "MoveEvery" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -514,6 +516,12 @@ if CONFIG.Window then
         { label = "Impossible", value = 4 }, { label = "Nightmare", value = 5 } },
         function() return CONFIG.Difficulty end, function(v) CONFIG.Difficulty = v saveSettings() end)
     configToggle(c, "Auto Pick Mode", "Votes for the night above when the select screen is open.", "AutoVote")
+
+    section(lobby, "Summon")
+    c = card(lobby)
+    configToggle(c, "Auto Summon", "Keeps opening summons with your own currency, and skips the animation. Stops by itself when you cannot afford one.", "AutoSummon")
+    dropdown(c, "Summon Amount", nil, { { label = "x1", value = 1 }, { label = "x10", value = 10 } },
+        function() return CONFIG.SummonAmount end, function(v) CONFIG.SummonAmount = v saveSettings() end)
 
     ---------------- Match
     local match = addTab("Match")
@@ -1345,6 +1353,62 @@ loop("pass", 3, function()
         if not alive() or not CONFIG.AutoPass then return end
         passRemote:FireServer(tostring(level), "Normal")
         task.wait(0.12)
+    end
+end)
+
+-------------------------------------------------- auto summon (lobby)
+-- Hatch(amount) opens a summon with your own currency; the server refuses it when you cannot afford it.
+-- The animation is skipped by pressing the Summon window's own Click area.
+
+local hatchRemote = Remotes:FindFirstChild("Summons") and Remotes.Summons:FindFirstChild("Hatch")
+if not hatchRemote then note("summon: the Hatch remote was not found") end
+local summonNext, summonCount = 0, 0
+loop("summon", 1, function()
+    if not CONFIG.AutoSummon or not hatchRemote then return end
+    local pg = playerGui()
+    local gui = pg and pg:FindFirstChild("Summon")
+    local anim = gui and gui:FindFirstChild("AnimationFrame")
+    -- while the animation is on screen, press Click to skip it (the game needs several presses)
+    if anim and anim.Visible then
+        local click = anim:FindFirstChild("Click")
+        if click then
+            for _ = 1, 5 do
+                pressButton(click)
+                task.wait(0.15)
+            end
+        end
+        return
+    end
+    if os.clock() < summonNext then return end
+    local amount = tonumber(CONFIG.SummonAmount) == 1 and 1 or 10
+    local ok, res = pcall(function() return hatchRemote:InvokeServer(amount) end)
+    if not ok then
+        note("summon error: " .. tostring(res))
+        summonNext = os.clock() + 30
+    elseif res == nil then
+        -- the game may return nothing: count it as opened only if the animation shows up
+        local shown = false
+        for _ = 1, 8 do
+            local g2 = playerGui() and playerGui():FindFirstChild("Summon")
+            local a2 = g2 and g2:FindFirstChild("AnimationFrame")
+            if a2 and a2.Visible then shown = true break end
+            task.wait(0.2)
+        end
+        if shown then
+            summonCount = summonCount + amount
+            summonNext = os.clock() + 2
+        else
+            note("summon: nothing opened, trying again in 60 seconds")
+            summonNext = os.clock() + 60
+        end
+    elseif res == false then
+        -- refused (not enough currency, or not in the lobby): try again later
+        note("summon refused, trying again in 60 seconds")
+        summonNext = os.clock() + 60
+    else
+        summonCount = summonCount + amount
+        if summonCount % 50 == 0 or summonCount == amount then note("summon: " .. summonCount .. " opened") end
+        summonNext = os.clock() + 2
     end
 end)
 
