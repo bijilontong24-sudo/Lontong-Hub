@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.8",
+    Version     = "1.1.10",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -21,6 +21,7 @@ local CONFIG = {
     AutoReplay  = true,               -- votes Replay on the game over screen
     AutoSpeed   = true,               -- keeps the game speed on the value below (2x needs the in-game unlock)
     Speed       = 2,
+    SellClickCheck = false,           -- record a sell only if you clicked the Sell button (filters stray sells)
     AutoSkip    = true,               -- switches the game's Auto Skip button on
 
     AutoExecute = true,
@@ -94,7 +95,7 @@ note("loading game data...")
 
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
-local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId" }
+local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -529,6 +530,7 @@ if CONFIG.Window then
     toggle(c, "Record", "Start it at the beginning of a match.", function() return B.isRecording() end,
         function(v) if v ~= B.isRecording() then B.toggleRecord() end end)
     configToggle(c, "Auto Playback Every Match", nil, "AutoPlay")
+    configToggle(c, "Only Record Sells I Click", "Off records every sell. On ignores sells that did not come from a click on the Sell button.", "SellClickCheck")
     actionRow(c, "Play Macro Now", "Starts the selected macro in the current match.", "Play", function() B.playNow() end)
     actionRow(c, "Stop Macro", nil, "Stop", function() B.stop() end)
 
@@ -1255,28 +1257,56 @@ local function addAction(a)
     return a
 end
 
--- A sell only counts when you really pressed the Sell button on screen: a click on something named "Sell"
--- in the last few seconds. This keeps stray DeleteUnit calls out of the macro.
+-- A sell only counts when you really pressed the Sell button on screen. The click is checked two ways:
+-- when the click happens, and again when the sell call arrives (the mouse is still on the button then).
+-- Positions are tried with and without the top bar offset, since executors differ on that.
 local lastSellClick = -1000
+local GuiService = game:GetService("GuiService")
+
+local function objectsAt(x, y)
+    local pg = player:FindFirstChild("PlayerGui")
+    local found = {}
+    if not pg then return found, pg end
+    local inset = 0
+    pcall(function() inset = GuiService:GetGuiInset().Y end)
+    for _, yy in ipairs({ y, y - inset, y + inset }) do
+        local ok, list = pcall(function() return pg:GetGuiObjectsAtPosition(x, yy) end)
+        if ok and type(list) == "table" then
+            for _, obj in ipairs(list) do table.insert(found, obj) end
+        end
+    end
+    return found, pg
+end
+
+local function sellUnder(x, y)
+    local list, pg = objectsAt(x, y)
+    for _, obj in ipairs(list) do
+        local node = obj
+        while node and node ~= pg do
+            if node.Name == "Sell" then return true end
+            node = node.Parent
+        end
+    end
+    return false, list
+end
+
+local function mouseOverSell()
+    local ok, pos = pcall(function() return UIS:GetMouseLocation() end)
+    if not ok or not pos then return false end
+    local over, list = sellUnder(pos.X, pos.Y)
+    if over then return true end
+    local names = {}
+    for i, obj in ipairs(list or {}) do if i <= 4 then names[#names + 1] = obj.Name end end
+    return false, table.concat(names, ",")
+end
+
 pcall(function()
     local conn
-    conn = UIS.InputBegan:Connect(function(input, processed)
+    conn = UIS.InputBegan:Connect(function(input)
         if not alive() then conn:Disconnect() return end
         local kind = input.UserInputType
         if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
-        local pg = player:FindFirstChild("PlayerGui")
-        if not pg then return end
-        local ok, list = pcall(function()
-            return pg:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
-        end)
-        if not ok or type(list) ~= "table" then return end
-        for _, obj in ipairs(list) do
-            local node = obj
-            while node and node ~= pg do
-                if node.Name == "Sell" then lastSellClick = os.clock() return end
-                node = node.Parent
-            end
-        end
+        if sellUnder(input.Position.X, input.Position.Y) or mouseOverSell() then lastSellClick = os.clock() end
     end)
 end)
 
@@ -1326,6 +1356,7 @@ local function onCall(name, args, results)
             note("ability was refused (cooldown?), not recorded")
         end
     elseif name == "DeleteUnit" then
+        local overNow, under = mouseOverSell()   -- checked right away, before the Sell panel closes
         -- the sell remote may return nothing on success, so also check that the unit is really gone
         local gone = false
         local deadline = os.clock() + 1.5
@@ -1333,12 +1364,13 @@ local function onCall(name, args, results)
             if not unitSet()[uid] then gone = true break end
             task.wait(0.1)
         end
-        if os.clock() - lastSellClick > 4 then
-            note("DeleteUnit on unit #" .. h .. " without a click on the Sell button, ignored (not recorded)")
+        local clicked = os.clock() - lastSellClick <= 4 or overNow
+        if CONFIG.SellClickCheck and not clicked then
+            note("DeleteUnit on unit #" .. h .. " without a click on the Sell button, ignored (under the mouse: " .. tostring(under) .. ")")
         elseif first == true or (first ~= false and gone) or gone then
             addAction({ k = "Sell", h = h })
             handleOf[uid] = nil
-            note("recorded sell of unit #" .. h)
+            note("recorded sell of unit #" .. h .. (clicked and " (Sell button click seen)" or " (no Sell button click seen, under the mouse: " .. tostring(under) .. ")"))
         else
             note("sell of unit #" .. h .. " did not remove the unit, not recorded")
         end
