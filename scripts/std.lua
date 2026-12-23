@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.10",
+    Version     = "1.1.11",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -533,6 +533,150 @@ if CONFIG.Window then
     configToggle(c, "Only Record Sells I Click", "Off records every sell. On ignores sells that did not come from a click on the Sell button.", "SellClickCheck")
     actionRow(c, "Play Macro Now", "Starts the selected macro in the current match.", "Play", function() B.playNow() end)
     actionRow(c, "Stop Macro", nil, "Stop", function() B.stop() end)
+
+    ---------------- Macro sharing
+    section(macros, "Share Macros")
+    c = card(macros)
+
+    local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local B64LOOK = {}
+    for i = 1, 64 do B64LOOK[B64:byte(i)] = i - 1 end
+    local function b64encode(data)
+        local out = {}
+        for i = 1, #data, 3 do
+            local a, b, c3 = data:byte(i, i + 2)
+            local n = a * 65536 + (b or 0) * 256 + (c3 or 0)
+            local x1, x2, x3, x4 = math.floor(n / 262144) % 64, math.floor(n / 4096) % 64, math.floor(n / 64) % 64, n % 64
+            out[#out + 1] = B64:sub(x1 + 1, x1 + 1) .. B64:sub(x2 + 1, x2 + 1)
+                .. (b and B64:sub(x3 + 1, x3 + 1) or "=") .. (c3 and B64:sub(x4 + 1, x4 + 1) or "=")
+        end
+        return table.concat(out)
+    end
+    local function b64decode(text)
+        text = (text:gsub("[^%w%+/=]", ""))
+        local out = {}
+        for i = 1, #text, 4 do
+            local a, b, c3, d = text:byte(i, i + 3)
+            local n1, n2 = B64LOOK[a], B64LOOK[b or 0]
+            if not n1 or not n2 then return nil end
+            local n3 = (c3 and c3 ~= 61) and B64LOOK[c3] or nil
+            local n4 = (d and d ~= 61) and B64LOOK[d] or nil
+            local n = n1 * 262144 + n2 * 4096 + (n3 or 0) * 64 + (n4 or 0)
+            out[#out + 1] = string.char(math.floor(n / 65536) % 256)
+            if n3 then out[#out + 1] = string.char(math.floor(n / 256) % 256) end
+            if n4 then out[#out + 1] = string.char(n % 256) end
+        end
+        return table.concat(out)
+    end
+
+    local KINDS = { Place = true, Upgrade = true, Ability = true, Sell = true, Target = true, Auto = true }
+    -- imported data only ever contains numbers, text, true/false and plain tables
+    local function plain(v, depth)
+        local t = type(v)
+        if t == "number" or t == "string" or t == "boolean" then return true end
+        if t ~= "table" or depth > 4 then return false end
+        for k, x in pairs(v) do
+            if type(k) ~= "string" and type(k) ~= "number" then return false end
+            if not plain(x, depth + 1) then return false end
+        end
+        return true
+    end
+    local function validAction(a)
+        if type(a) ~= "table" or not KINDS[a.k] then return false end
+        if a.t ~= nil and type(a.t) ~= "number" then return false end
+        if a.h ~= nil and type(a.h) ~= "number" then return false end
+        if a.k == "Place" then
+            if type(a.id) ~= "string" or #a.id > 60 or type(a.pos) ~= "table" then return false end
+            for n = 1, 3 do if type(a.pos[n]) ~= "number" then return false end end
+            if a.rot ~= nil and type(a.rot) ~= "number" then return false end
+            if a.slot ~= nil and type(a.slot) ~= "number" then return false end
+        end
+        if a.i ~= nil and type(a.i) ~= "number" then return false end
+        if a.x ~= nil and not plain(a.x, 0) then return false end
+        return true
+    end
+
+    -- turns a share code (or plain macro text) into a saved macro; returns ok, name or message, step count
+    local function importMacroText(text, fallbackName)
+        if not canFiles then return false, "Executor cannot save files" end
+        text = tostring(text or ""):match("^%s*(.-)%s*$")
+        local json
+        local body = text:match("^LONTONG1:(.+)$")
+        if body then json = b64decode(body) elseif text:sub(1, 1) == "{" then json = text end
+        if not json then return false, "Not a share code" end
+        local ok, data = pcall(function() return HttpService:JSONDecode(json) end)
+        if not ok or type(data) ~= "table" or type(data.actions) ~= "table" then return false, "Not a macro" end
+        local count = #data.actions
+        if count == 0 then return false, "Macro is empty" end
+        if count > 5000 then return false, "Macro too big" end
+        for _, a in ipairs(data.actions) do
+            if not validAction(a) then return false, "Unknown action" end
+        end
+        local name = tostring(data.name or fallbackName or "Imported"):gsub("[^%w%s_%-]", ""):match("^%s*(.-)%s*$")
+        if name == "" then name = "Imported" end
+        ensureFolder()
+        local base, n = name, 2
+        while isfile(CONFIG.Folder .. "/" .. name .. ".json") do
+            name = base .. " " .. n
+            n = n + 1
+        end
+        local wrote = pcall(writefile, CONFIG.Folder .. "/" .. name .. ".json", HttpService:JSONEncode({ name = name, actions = data.actions }))
+        if not wrote then return false, "Could not save" end
+        CONFIG.MacroName = name
+        saveSettings()
+        return true, name, count
+    end
+
+    local function flash(b, text, back)
+        b.Text = text
+        task.delay(2, function() b.Text = back end)
+    end
+    local function importResult(b, back, ok, a, count)
+        flash(b, ok and ("Imported " .. count) or tostring(a), back)
+        if ok then note("imported macro '" .. a .. "' (" .. count .. " steps)") end
+    end
+
+    actionRow(c, "Copy Share Code", "Copies the selected macro as one text code you can send to anyone.", "Copy", function(b)
+        local path = CONFIG.Folder .. "/" .. currentMacro() .. ".json"
+        if not canFiles or not isfile(path) then flash(b, "No macro", "Copy") return end
+        local ok, text = pcall(readfile, path)
+        if not ok or text == "" then flash(b, "Failed", "Copy") return end
+        local code = "LONTONG1:" .. b64encode(text)
+        if type(setclipboard) == "function" then
+            pcall(setclipboard, code)
+            flash(b, "Copied", "Copy")
+        else
+            pcall(writefile, CONFIG.Folder .. "/share_code.txt", code)
+            flash(b, "Saved file", "Copy")
+        end
+        note("share code made (" .. #code .. " characters)")
+    end)
+    actionRow(c, "Save Share Code To File", "Writes the code to " .. CONFIG.Folder .. "/share_code.txt (for very long macros).", "Save", function(b)
+        local path = CONFIG.Folder .. "/" .. currentMacro() .. ".json"
+        if not canFiles or not isfile(path) then flash(b, "No macro", "Save") return end
+        local ok, text = pcall(readfile, path)
+        if ok and pcall(writefile, CONFIG.Folder .. "/share_code.txt", "LONTONG1:" .. b64encode(text)) then
+            flash(b, "Saved", "Save")
+        else
+            flash(b, "Failed", "Save")
+        end
+    end)
+
+    local pasted = ""
+    input(c, "Import Share Code", "Paste a code here, then press Import.", "Paste code", function() return pasted end, function(v) pasted = v end)
+    actionRow(c, "Import From Pasted Code", nil, "Import", function(b)
+        local ok, a, count = importMacroText(pasted)
+        if ok then pasted = "" end
+        importResult(b, "Import", ok, a, count)
+    end)
+    actionRow(c, "Import From File", "Put a share code in " .. CONFIG.Folder .. "/import.txt, then press Import.", "Import", function(b)
+        local path = CONFIG.Folder .. "/import.txt"
+        if not canFiles or not isfile(path) then flash(b, "No import.txt", "Import") return end
+        local okRead, body = pcall(readfile, path)
+        if not okRead then flash(b, "Read failed", "Import") return end
+        local ok, a, count = importMacroText(body)
+        importResult(b, "Import", ok, a, count)
+    end)
 
     ---------------- Match
     local match = addTab("Match")
