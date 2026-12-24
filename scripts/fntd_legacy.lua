@@ -6,7 +6,7 @@
 
 local CONFIG = {
     GameName    = "FNTD Legacy",      -- shown under the title
-    Version     = "1.0.8",
+    Version     = "1.0.9",
     GameId      = 10787596341,        -- only runs in this game (an Auto Execute can follow you into another game)
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
@@ -14,7 +14,7 @@ local CONFIG = {
     ScriptFile  = "fntd_macro.lua",   -- this file's name, so it can restart itself after a teleport
     Folder      = "FNTD_Macros",
 
-    -- pick mode (Game "1" / "2" / "99" = endless, Difficulty 1 Easy .. 5 Nightmare)
+    -- pick mode (Game "1" / "2" / "99" = endless, "800" / "801" = Christmas event, Difficulty 1 Easy .. 5 Nightmare)
     AutoVote    = true,
     Game        = "1",
     Night       = 1,
@@ -508,7 +508,8 @@ if CONFIG.Window then
     local lobby = addTab("Lobby")
     section(lobby, "Play")
     local c = card(lobby)
-    dropdown(c, "Mode", nil, { { label = "Game 1", value = "1" }, { label = "Game 2", value = "2" }, { label = "Endless", value = "99" } },
+    dropdown(c, "Mode", nil, { { label = "Game 1", value = "1" }, { label = "Game 2", value = "2" }, { label = "Endless", value = "99" },
+          { label = "Christmas 1", value = "800" }, { label = "Christmas 2", value = "801" } },
         function() return tostring(CONFIG.Game) end, function(v) CONFIG.Game = v saveSettings() end)
     dropdown(c, "Night", nil, numList(6, "Night "),
         function() return CONFIG.Night end, function(v) CONFIG.Night = v saveSettings() end)
@@ -1951,8 +1952,12 @@ loop("vote", 2, function()
     if not (main and main.Visible and gs.Enabled ~= false) then return end
     if voted and os.clock() - votedAt < 20 then return end
     voted, votedAt = true, os.clock()
-    R.Vote:FireServer(tostring(CONFIG.Game), CONFIG.Night, CONFIG.Difficulty)
-    note("voted game " .. CONFIG.Game .. " night " .. CONFIG.Night .. " difficulty " .. CONFIG.Difficulty)
+    -- the Christmas games (800 / 801) only have 5 nights
+    local night = CONFIG.Night
+    local gameId = tostring(CONFIG.Game)
+    if (gameId == "800" or gameId == "801") and (tonumber(night) or 1) > 5 then night = 5 end
+    R.Vote:FireServer(gameId, night, CONFIG.Difficulty)
+    note("voted game " .. gameId .. " night " .. tostring(night) .. " difficulty " .. tostring(CONFIG.Difficulty))
 end)
 
 -------------------------------------------------- auto speed (only the 1x / 1.5x switch the game itself offers)
