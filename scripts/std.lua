@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.13",
+    Version     = "1.2.0",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -25,6 +25,10 @@ local CONFIG = {
     Speed       = 2,
     SellClickCheck = false,           -- record a sell only if you clicked the Sell button (filters stray sells)
     AutoSkip    = true,               -- switches the game's Auto Skip button on
+
+    Webhook      = false,             -- send updates to YOUR Discord webhook (off until you paste a link in the Misc tab)
+    WebhookURL   = "",                -- saved only on this device, never inside the script
+    WebhookEvery = 30,                -- minutes between session reports (0 = only match results)
 
     AutoExecute = true,
     FPSBoost    = true,
@@ -97,7 +101,7 @@ note("loading game data...")
 
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
-local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "ReplayMin", "ReplayMax", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck" }
+local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "ReplayMin", "ReplayMax", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck", "Webhook", "WebhookURL", "WebhookEvery" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -746,6 +750,19 @@ if CONFIG.Window then
             b.Text = "Click again"
             task.delay(3, function() if os.clock() - armedAt >= 3 then b.Text = "Reset" end end)
         end
+    end)
+    section(misc, "Discord Webhook")
+    c = card(misc)
+    configToggle(c, "Webhook", "Sends match results and session reports to YOUR Discord webhook. Nothing is sent anywhere else.", "Webhook")
+    input(c, "Webhook Link", "Paste your own Discord webhook link. It is saved only on this device.", "https://discord.com/api/webhooks/...", function() return CONFIG.WebhookURL end, function(v) CONFIG.WebhookURL = v:gsub("%s", "") saveSettings() end)
+    local every = {}
+    for _, n in ipairs({ 0, 10, 30, 60, 120 }) do every[#every + 1] = { label = n == 0 and "Off" or (n .. " min"), value = n } end
+    dropdown(c, "Session Report Every", "How often a session report is sent. Off = only a message after each match.", every,
+        function() return CONFIG.WebhookEvery end,
+        function(v) CONFIG.WebhookEvery = v saveSettings() end)
+    actionRow(c, "Send Test Message", "Checks that the link works.", "Send", function(b)
+        local ok = B.webhookTest()
+        flash(b, ok and "Sent" or "Failed", "Send")
     end)
     section(misc, "Debug")
     c = card(misc)
@@ -1742,6 +1759,131 @@ loop("auto upgrade", 0.6, function()
     backoff[lowest] = (not res) and (os.clock() + 1.5) or nil
 end)
 
+-------------------------------------------------- Discord webhook (your own link, off by default)
+
+local httpRequest = (syn and syn.request) or http_request or request or (fluxus and fluxus.request)
+local webhookQueueAt = 0
+
+local function webhookValid(url)
+    return type(url) == "string" and (url:find("^https://discord%.com/api/webhooks/") or url:find("^https://discordapp%.com/api/webhooks/")
+        or url:find("^https://canary%.discord%.com/api/webhooks/") or url:find("^https://ptb%.discord%.com/api/webhooks/")) ~= nil
+end
+
+local function sendWebhook(title, fields, color)
+    if not webhookValid(CONFIG.WebhookURL) or not httpRequest then return false, "no valid link or no request function" end
+    local wait = webhookQueueAt - os.clock()
+    webhookQueueAt = math.max(os.clock(), webhookQueueAt) + 2
+    if wait > 0 then task.wait(wait) end
+    local body = HttpService:JSONEncode({
+        username = "Lontong Hub",
+        embeds = { {
+            title = title,
+            color = color or 5793266,
+            fields = fields,
+            footer = { text = "Lontong Hub | STD | " .. player.Name },
+            timestamp = DateTime.now():ToIsoDate(),
+        } },
+    })
+    local ok, res = pcall(httpRequest, { Url = CONFIG.WebhookURL, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = body })
+    local code = ok and type(res) == "table" and (res.StatusCode or res.status_code) or nil
+    if ok and code and code >= 200 and code < 300 then return true end
+    return false, ok and ("status " .. tostring(code)) or tostring(res)
+end
+
+-- numbers the game shows the player (leaderstats + number attributes with money-like names)
+local function readCurrencies()
+    local out = {}
+    local stats = player:FindFirstChild("leaderstats")
+    for _, v in ipairs(stats and stats:GetChildren() or {}) do
+        if v:IsA("ValueBase") and type(v.Value) == "number" then out[v.Name] = v.Value end
+    end
+    local okAttr, attrs = pcall(function() return player:GetAttributes() end)
+    for k, v in pairs(okAttr and attrs or {}) do
+        if type(v) == "number" then
+            local n = k:lower()
+            if n:find("cash") or n:find("gem") or n:find("coin") or n:find("gold") or n:find("money") or n:find("credit") or n:find("token") then out[k] = v end
+        end
+    end
+    return out
+end
+local function diffCurrencies(from)
+    local lines, now = {}, readCurrencies()
+    for name, v in pairs(now) do
+        local d = v - (from[name] or v)
+        if d ~= 0 then table.insert(lines, string.format("%s: %s%d (now %d)", name, d > 0 and "+" or "", d, v)) end
+    end
+    table.sort(lines)
+    return #lines > 0 and table.concat(lines, "\n") or "no change"
+end
+local sessionBase, matchBase = readCurrencies(), readCurrencies()
+local sessionStart, matchStartedAt = os.clock(), os.clock()
+
+local function endScreenTexts()
+    local menu = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("GameOverMenu")
+    local out, seen = {}, {}
+    for _, item in ipairs(menu and menu:GetDescendants() or {}) do
+        if item:IsA("TextLabel") and item.Visible then
+            local t = tostring(item.Text or ""):gsub("<[^>]+>", ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if t ~= "" and #t <= 40 and not seen[t] then seen[t] = true table.insert(out, t) end
+            if #out >= 18 then break end
+        end
+    end
+    return #out > 0 and table.concat(out, " | ") or "not readable"
+end
+
+local function farmStats()
+    local fc = env.FarmCore
+    if not fc then return nil end
+    local ok, time, games, rejoins = pcall(fc.Stats)
+    if ok then return time, games, rejoins end
+end
+local function hmsText(s)
+    s = math.floor(s or 0)
+    return string.format("%02d:%02d:%02d", math.floor(s / 3600), math.floor(s % 3600 / 60), s % 60)
+end
+
+local function webhookSessionFields()
+    local time, games, rejoins = farmStats()
+    return {
+        { name = "Farming time", value = hmsText(time or (os.clock() - sessionStart)), inline = true },
+        { name = "Games", value = tostring(games or "--"), inline = true },
+        { name = "Rejoins", value = tostring(rejoins or "--"), inline = true },
+        { name = "Currency this session", value = diffCurrencies(sessionBase), inline = false },
+    }
+end
+
+B.webhookMatchStarted = function()
+    matchBase, matchStartedAt = readCurrencies(), os.clock()
+end
+B.webhookMatchEnded = function(wasOver)
+    if not CONFIG.Webhook then return end
+    local screen = wasOver and endScreenTexts() or "screen already gone"
+    local duration = os.clock() - matchStartedAt
+    task.spawn(function()
+        task.wait(4)   -- rewards arrive a moment after the end screen
+        local fields = {
+            { name = "End screen", value = screen, inline = false },
+            { name = "Match time", value = hmsText(duration), inline = true },
+            { name = "Currency this match", value = diffCurrencies(matchBase), inline = false },
+        }
+        for _, f in ipairs(webhookSessionFields()) do table.insert(fields, f) end
+        local ok, err = sendWebhook("Match finished", fields)
+        if not ok then note("webhook failed: " .. tostring(err)) end
+    end)
+end
+B.webhookTest = function()
+    local fields = webhookSessionFields()
+    return sendWebhook("Test message", fields, 3066993)
+end
+loop("webhook report", 30, function()
+    if not CONFIG.Webhook or (tonumber(CONFIG.WebhookEvery) or 0) <= 0 then return end
+    env.LONTONG_WH_LAST = env.LONTONG_WH_LAST or os.clock()
+    if os.clock() - env.LONTONG_WH_LAST < CONFIG.WebhookEvery * 60 then return end
+    env.LONTONG_WH_LAST = os.clock()
+    local ok, err = sendWebhook("Session report", webhookSessionFields())
+    if not ok then note("webhook failed: " .. tostring(err)) end
+end)
+
 -------------------------------------------------- match start / end detection
 
 local function newMatch()
@@ -1753,6 +1895,7 @@ local function newMatch()
     playing = false
     hookFresh()
     note("match started")
+    pcall(B.webhookMatchStarted)
     local myToken = token
     if CONFIG.AutoPlay and not recording then
         task.delay(2, function()
@@ -1761,7 +1904,8 @@ local function newMatch()
     end
 end
 
-local function endMatch()
+local function endMatch(wasOver)
+    pcall(B.webhookMatchEnded, wasOver)
     matchActive = false
     token = token + 1
     playing = false
@@ -1786,7 +1930,7 @@ loop("match", 0.5, function()
     local now = os.clock()
     if over then
         overSince = overSince or now
-        if now - overSince >= 1.5 then note("game over screen is up") endMatch() overSince, goneSince = nil, nil end
+        if now - overSince >= 1.5 then note("game over screen is up") endMatch(true) overSince, goneSince = nil, nil end
     else
         overSince = nil
         goneSince = goneSince or now
