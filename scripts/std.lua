@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.1.11",
+    Version     = "1.1.13",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -19,6 +19,8 @@ local CONFIG = {
     RetryTimeout = 60,                -- seconds to keep trying one step before skipping it
 
     AutoReplay  = true,               -- votes Replay on the game over screen
+    ReplayMin   = 3,                  -- seconds to wait before pressing Replay (random between min and max)
+    ReplayMax   = 8,
     AutoSpeed   = true,               -- keeps the game speed on the value below (2x needs the in-game unlock)
     Speed       = 2,
     SellClickCheck = false,           -- record a sell only if you clicked the Sell button (filters stray sells)
@@ -95,7 +97,7 @@ note("loading game data...")
 
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
-local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck" }
+local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "ReplayMin", "ReplayMax", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -683,6 +685,14 @@ if CONFIG.Window then
     section(match, "Match")
     c = card(match)
     configToggle(c, "Auto Replay", "Votes Replay on the game over screen.", "AutoReplay")
+    local delays = {}
+    for _, n in ipairs({ 1, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120 }) do delays[#delays + 1] = { label = n .. " s", value = n } end
+    dropdown(c, "Replay Delay Min", "The shortest wait before pressing Replay. Each match picks a random time between min and max.", delays,
+        function() return CONFIG.ReplayMin end,
+        function(v) CONFIG.ReplayMin = v if CONFIG.ReplayMax < v then CONFIG.ReplayMax = v end saveSettings() end)
+    dropdown(c, "Replay Delay Max", "The longest wait before pressing Replay. If it is below the min, the min is used.", delays,
+        function() return CONFIG.ReplayMax end,
+        function(v) CONFIG.ReplayMax = v if CONFIG.ReplayMin > v then CONFIG.ReplayMin = v end saveSettings() end)
     configToggle(c, "Auto Set Speed", "Keeps the game speed on the value below.", "AutoSpeed")
     dropdown(c, "Speed", "2x needs the in-game unlock; without it the hub uses 1.5x.",
         { { label = "1x", value = 1 }, { label = "1.5x", value = 1.5 }, { label = "2x", value = 2 } },
@@ -1299,7 +1309,7 @@ local function gameOverUp()
     local pg = player:FindFirstChild("PlayerGui")
     local menu = pg and pg:FindFirstChild("GameOverMenu")
     local main = menu and menu:FindFirstChild("Main")
-    local frame = main and main:FindFirstChild("Frame")   -- the game over window itself (spy log: GameOverMenu.Main.Frame...)
+    local frame = main and (main:FindFirstChild("GameOver") or main:FindFirstChild("Frame"))   -- the game over window (new UI: GameOverMenu.Main.GameOver, old: Main.Frame)
     if not frame or not screenOn(menu) then return false end
     local item = frame
     while item and item ~= menu do
@@ -1854,12 +1864,19 @@ loop("auto replay", 0.5, function()
     local pg = player:FindFirstChild("PlayerGui")
     local main = getPath(pg, "GameOverMenu", "Main")
     if not main or not gameOverUp() then replayAt = nil return end
-    -- wait a few seconds (different every match) so the screen is up and accounts do not all vote at the same second
-    if not replayAt then replayAt = os.clock() + 3 + math.random() * 5 end
+    -- wait a random time between the min and max from the Match tab, so accounts do not all vote at the same second
+    if not replayAt then
+        local lo = tonumber(CONFIG.ReplayMin) or 3
+        local hi = math.max(lo, tonumber(CONFIG.ReplayMax) or 8)
+        local wait = lo + math.random() * (hi - lo)
+        replayAt = os.clock() + wait
+        note(string.format("replay will be pressed in %.1f s (random between %d and %d)", wait, lo, hi))
+    end
     if os.clock() < replayAt or os.clock() - lastReplayPress < 25 then return end
     local dock = findIn(main, "PlayDock")
-    local target
-    for _, item in ipairs(dock and dock:GetDescendants() or {}) do
+    local target = findIn(main, "Replay")   -- new UI: GameOverMenu.Main.GameOver.Replay
+    if target and not target:IsA("GuiButton") then target = target:FindFirstChildWhichIsA("GuiButton", true) end
+    for _, item in ipairs((not target and dock) and dock:GetDescendants() or {}) do
         if item:IsA("GuiButton") then
             local txt = textOf(item)
             if txt == "" then
@@ -1870,7 +1887,7 @@ loop("auto replay", 0.5, function()
             if txt:lower():find("replay", 1, true) then target = item break end
         end
     end
-    if not target then
+    if not target and dock then
         -- the spy log showed the Replay vote on the first dock cell
         local cell = dock and findIn(dock, "0x0")
         target = cell and cell:FindFirstChildWhichIsA("GuiButton", true)
@@ -1895,7 +1912,9 @@ loop("auto speed", 2.5, function()
         want = 1.5
         if math.abs(current - want) < 0.01 then return end
     end
-    local button = findIn(gameplayGui(), "GameSpeedButton" .. tostring(speedIndex[want] or 3))
+    local slot = findIn(gameplayGui(), "Slot" .. tostring(speedIndex[want] or 3))   -- new UI: GameSpeedButtons.Slot3.SpeedButton
+    local button = slot and (slot:FindFirstChild("SpeedButton", true) or slot:FindFirstChildWhichIsA("GuiButton", true))
+        or findIn(gameplayGui(), "GameSpeedButton" .. tostring(speedIndex[want] or 3))
     if not button then note("speed button not found") return end
     speedTries = speedTries + 1
     local ok = pressButton(button, speedTries % 2 == 0 and "click" or "signal")
@@ -1906,7 +1925,18 @@ end)
 local skipPresses = 0
 loop("auto skip", 3, function()
     if not CONFIG.AutoSkip or not gameplayUp() or gameOverUp() then skipPresses = 0 return end
-    local button = findIn(gameplayGui(), "GameSpeedResetButton")
+    -- new UI: the game keeps the choice in the player attribute "AutoSkip" and the button is named AutoSkipButton
+    local button = findIn(gameplayGui(), "AutoSkipButton")
+    if button then
+        if player:GetAttribute("AutoSkip") == true then skipPresses = 0 return end
+        if skipPresses < 8 then
+            skipPresses = skipPresses + 1
+            pressButton(button, skipPresses % 2 == 0 and "click" or "signal")
+            note("Auto Skip is off, pressing it: " .. lastPressInfo)
+        end
+        return
+    end
+    button = findIn(gameplayGui(), "GameSpeedResetButton")
     if not button then return end
     local state
     for _, item in ipairs(button:GetDescendants()) do
