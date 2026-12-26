@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.2.1",
+    Version     = "1.2.2",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -32,7 +32,8 @@ local CONFIG = {
 
     AutoExecute = true,
     FPSBoost    = true,
-    AntiAFK     = true,
+    AntiAFK     = true,               -- blocks Roblox's 20 minute idle kick
+    AntiIdle    = true,               -- mouse move, corner click and jump every 60 s
 
     Window      = true,
     Log         = true,
@@ -101,7 +102,7 @@ note("loading game data...")
 
 -- settings are remembered between sessions
 local SETTINGS_FILE = CONFIG.Folder .. "/settings.json"
-local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "ReplayMin", "ReplayMax", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "GameId", "SellClickCheck", "Webhook", "WebhookURL", "WebhookEvery" }
+local SAVED_KEYS = { "AutoPlay", "MacroName", "PlaybackMode", "AutoReplay", "ReplayMin", "ReplayMax", "AutoSpeed", "Speed", "AutoSkip", "AutoExecute", "FPSBoost", "AntiAFK", "AntiIdle", "GameId", "SellClickCheck", "Webhook", "WebhookURL", "WebhookEvery" }
 local function ensureFolder()
     pcall(function() if type(makefolder) == "function" and not isfolder(CONFIG.Folder) then makefolder(CONFIG.Folder) end end)
 end
@@ -720,9 +721,10 @@ if CONFIG.Window then
     configToggle(c, "FPS Boost", "Removes effects, textures and shadows. Applies the next time the hub loads.", "FPSBoost")
     section(misc, "Anti-AFK")
     c = card(misc)
-    configToggle(c, "Anti-AFK", "Mouse move, corner click and jump every 60 s. Works as soon as you switch it on.", "AntiAFK")
-    liveRow(c, function() return CONFIG.AntiAFK and "Anti-AFK: ON" or "Anti-AFK: OFF" end, function()
-        if not CONFIG.AntiAFK then return "Switched off" end
+    configToggle(c, "Anti-AFK", "Stops Roblox kicking you after 20 minutes idle. No clicking or jumping.", "AntiAFK")
+    configToggle(c, "Anti-Idle", "Mouse move, corner click and jump every 60 s, for the game's own AFK check.", "AntiIdle")
+    liveRow(c, function() return CONFIG.AntiIdle and "Anti-Idle: ON" or "Anti-Idle: OFF" end, function()
+        if not CONFIG.AntiIdle then return "Switched off" end
         if not env.LONTONG_IDLE_AT then return "First input within a few seconds" end
         return string.format("Inputs sent: %d (last %d s ago)", env.LONTONG_IDLE_COUNT or 0, math.floor(os.clock() - env.LONTONG_IDLE_AT))
     end)
@@ -1107,7 +1109,7 @@ do
         end
 
         loop("Anti-idle input", 5, function()
-            if CONFIG.AntiAFK == false then lastInput = -1000 return end   -- switched off: send right away when turned back on
+            if CONFIG.AntiIdle == false then lastInput = -1000 return end   -- switched off: send right away when turned back on
             if os.clock() - lastInput >= 60 then
                 lastInput = os.clock()
                 if sendInput() then
