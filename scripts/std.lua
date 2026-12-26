@@ -5,7 +5,7 @@
 
 local CONFIG = {
     GameName    = "STD",             -- shown under the title
-    Version     = "1.2.0",
+    Version     = "1.2.1",
     -- hosted mode: put the raw link of this file here, then Auto Execute reloads it from the link after a teleport.
     -- Leave empty to use the local file below instead.
     LoaderURL   = "https://raw.githubusercontent.com/bijilontong24-sudo/Lontong-Hub/refs/heads/main/scripts/std.lua",
@@ -720,7 +720,12 @@ if CONFIG.Window then
     configToggle(c, "FPS Boost", "Removes effects, textures and shadows. Applies the next time the hub loads.", "FPSBoost")
     section(misc, "Anti-AFK")
     c = card(misc)
-    configToggle(c, "Anti-AFK", "Applies the next time the hub loads.", "AntiAFK")
+    configToggle(c, "Anti-AFK", "Mouse move, corner click and jump every 60 s. Works as soon as you switch it on.", "AntiAFK")
+    liveRow(c, function() return CONFIG.AntiAFK and "Anti-AFK: ON" or "Anti-AFK: OFF" end, function()
+        if not CONFIG.AntiAFK then return "Switched off" end
+        if not env.LONTONG_IDLE_AT then return "First input within a few seconds" end
+        return string.format("Inputs sent: %d (last %d s ago)", env.LONTONG_IDLE_COUNT or 0, math.floor(os.clock() - env.LONTONG_IDLE_AT))
+    end)
     local function stats()
         local fc = env.FarmCore
         if not fc then return nil end
@@ -1028,12 +1033,13 @@ end
 
 -------------------------------------------------- anti-AFK
 
-if FARM.AntiAFK then
+do
     local ok, VirtualUser = pcall(game.GetService, game, "VirtualUser")
     if not ok then VirtualUser = nil end
     local lastNudge = os.clock()
 
     local function nudge(reason)
+        if CONFIG.AntiAFK == false then return end
         local done = false
         if VirtualUser then
             done = pcall(function()
@@ -1101,10 +1107,13 @@ if FARM.AntiAFK then
         end
 
         loop("Anti-idle input", 5, function()
+            if CONFIG.AntiAFK == false then lastInput = -1000 return end   -- switched off: send right away when turned back on
             if os.clock() - lastInput >= 60 then
                 lastInput = os.clock()
                 if sendInput() then
                     nudges = nudges + 1
+                    env.LONTONG_IDLE_COUNT = (env.LONTONG_IDLE_COUNT or 0) + 1
+                    env.LONTONG_IDLE_AT = os.clock()
                     note("Anti-idle input sent (#" .. nudges .. ")")
                 end
             end
